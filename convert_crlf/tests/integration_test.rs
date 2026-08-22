@@ -1,5 +1,37 @@
+use convert_crlf::LineConverter;
 use std::fs;
+use std::io::Cursor;
 use std::process::Command;
+
+#[test]
+fn test_library_converter_stream() {
+    let input = b"first\nsecond\r\nthird\n";
+    let mut output = Vec::new();
+    let stats = LineConverter::convert(Cursor::new(input), &mut output).unwrap();
+
+    assert_eq!(output, b"first\r\nsecond\r\nthird\r\n");
+    assert_eq!(stats.lines_converted, 2);
+    assert!(stats.changed);
+}
+
+#[test]
+fn test_library_converter_file_in_place() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let file_path = temp_dir.path().join("lib_test.txt");
+    fs::write(&file_path, b"hello\nworld\n").unwrap();
+
+    let stats = LineConverter::convert_file(&file_path).unwrap();
+    assert_eq!(stats.lines_converted, 2);
+    assert!(stats.changed);
+
+    let content = fs::read(&file_path).unwrap();
+    assert_eq!(content, b"hello\r\nworld\r\n");
+
+    // Second run should report no changes
+    let stats2 = LineConverter::convert_file(&file_path).unwrap();
+    assert_eq!(stats2.lines_converted, 0);
+    assert!(!stats2.changed);
+}
 
 #[test]
 fn test_single_file_lf_to_crlf() {
