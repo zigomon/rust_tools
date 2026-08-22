@@ -23,3 +23,11 @@ _Avoid_: Result summary, conversion output
 **File Scanner**:
 The module responsible for discovering target files from path inputs, managing extension whitelists, and traversing directory trees in deterministic order.
 _Avoid_: File collector, path walker, extension filter
+
+**File Result**:
+The structured outcome of converting an individual file, recording its path and whether it was converted, unchanged, or failed.
+_Avoid_: Status string, log entry
+
+**Reporter**:
+The module responsible for formatting structured file results into human-readable messages and writing them to the console and optional log files.
+_Avoid_: Logger, printer, output handler

@@ -1,4 +1,4 @@
-use convert_crlf::{Config, FileScanner, LineConverter};
+use convert_crlf::{Config, FileOutcome, FileResult, FileScanner, LineConverter, Reporter};
 use std::fs;
 use std::io::Cursor;
 use std::process::Command;
@@ -53,6 +53,19 @@ fn test_library_file_scanner() {
     });
     let found_custom = custom_scanner.scan(temp_dir.path(), false).unwrap();
     assert_eq!(found_custom, vec![md_file]);
+}
+
+#[test]
+fn test_library_reporter() {
+    let res = FileResult::new(
+        "sample.cs",
+        FileOutcome::Converted {
+            lines_converted: 5,
+        },
+    );
+    let (msg, is_err) = Reporter::format_message(&res);
+    assert_eq!(msg, "sample.cs : 5行を変換しました。");
+    assert!(!is_err);
 }
 
 #[test]
