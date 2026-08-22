@@ -19,3 +19,7 @@ _Avoid_: CRLF formatter, text converter
 **Conversion Stats**:
 The result metrics of a conversion operation, capturing the number of standalone LFs converted and whether content was modified.
 _Avoid_: Result summary, conversion output
+
+**File Scanner**:
+The module responsible for discovering target files from path inputs, managing extension whitelists, and traversing directory trees in deterministic order.
+_Avoid_: File collector, path walker, extension filter

@@ -1,5 +1,5 @@
 use clap::Parser;
-use convert_crlf::{collect_files, load_config, Config, LineConverter};
+use convert_crlf::{FileScanner, LineConverter};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -37,8 +37,8 @@ pub fn process_file(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
-pub fn run(cli: Cli, config: Config) -> io::Result<Vec<String>> {
-    let files = collect_files(&cli.path, cli.recursive, &config)?;
+pub fn run(cli: Cli, scanner: FileScanner) -> io::Result<Vec<String>> {
+    let files = scanner.scan(&cli.path, cli.recursive)?;
     let mut outputs = Vec::new();
 
     for file in &files {
@@ -68,9 +68,9 @@ pub fn run(cli: Cli, config: Config) -> io::Result<Vec<String>> {
 
 fn main() {
     let cli = Cli::parse();
-    let config = load_config(None);
+    let scanner = FileScanner::load_or_default(None);
 
-    if let Err(err) = run(cli, config) {
+    if let Err(err) = run(cli, scanner) {
         eprintln!("Error: {}", err);
         std::process::exit(1);
     }
@@ -79,7 +79,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use convert_crlf::is_target_extension;
 
     #[test]
     fn test_process_file_with_converter() {
@@ -93,18 +92,5 @@ mod tests {
 
         let res2 = process_file(&file_path).unwrap();
         assert!(res2.unwrap().contains("変更なし。"));
-    }
-
-    #[test]
-    fn test_is_target_extension() {
-        let config = Config {
-            extensions: vec![".cs".to_string(), "txt".to_string()],
-        };
-        assert!(is_target_extension(Path::new("test.cs"), &config));
-        assert!(is_target_extension(Path::new("TEST.CS"), &config));
-        assert!(is_target_extension(Path::new("doc.txt"), &config));
-        assert!(is_target_extension(Path::new("DOC.TXT"), &config));
-        assert!(!is_target_extension(Path::new("test.rs"), &config));
-        assert!(!is_target_extension(Path::new("no_ext"), &config));
     }
 }

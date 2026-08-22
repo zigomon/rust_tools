@@ -1,4 +1,4 @@
-use convert_crlf::LineConverter;
+use convert_crlf::{Config, FileScanner, LineConverter};
 use std::fs;
 use std::io::Cursor;
 use std::process::Command;
@@ -31,6 +31,28 @@ fn test_library_converter_file_in_place() {
     let stats2 = LineConverter::convert_file(&file_path).unwrap();
     assert_eq!(stats2.lines_converted, 0);
     assert!(!stats2.changed);
+}
+
+#[test]
+fn test_library_file_scanner() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let cs_file = temp_dir.path().join("code.cs");
+    let txt_file = temp_dir.path().join("doc.TXT");
+    let md_file = temp_dir.path().join("notes.md");
+    fs::write(&cs_file, b"test").unwrap();
+    fs::write(&txt_file, b"test").unwrap();
+    fs::write(&md_file, b"test").unwrap();
+
+    let scanner = FileScanner::default();
+    let found = scanner.scan(temp_dir.path(), false).unwrap();
+
+    assert_eq!(found, vec![cs_file.clone(), txt_file.clone()]);
+
+    let custom_scanner = FileScanner::from_config(Config {
+        extensions: vec![".md".to_string()],
+    });
+    let found_custom = custom_scanner.scan(temp_dir.path(), false).unwrap();
+    assert_eq!(found_custom, vec![md_file]);
 }
 
 #[test]
