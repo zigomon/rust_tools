@@ -1,0 +1,150 @@
+use std::fs;
+use std::process::Command;
+
+#[test]
+fn test_single_file_lf_to_crlf() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let file_path = temp_dir.path().join("test.txt");
+    fs::write(&file_path, b"hello\nworld\n").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_convert_crlf"))
+        .arg(&file_path)
+        .current_dir(temp_dir.path())
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("2行を変換しました。"));
+
+    let content = fs::read(&file_path).unwrap();
+    assert_eq!(content, b"hello\r\nworld\r\n");
+}
+
+#[test]
+fn test_already_crlf_no_change() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let file_path = temp_dir.path().join("test.cs");
+    fs::write(&file_path, b"hello\r\nworld\r\n").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_convert_crlf"))
+        .arg(&file_path)
+        .current_dir(temp_dir.path())
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("変更なし。"));
+
+    let content = fs::read(&file_path).unwrap();
+    assert_eq!(content, b"hello\r\nworld\r\n");
+}
+
+#[test]
+fn test_directory_scan_non_recursive() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let root_file = temp_dir.path().join("root.txt");
+    fs::write(&root_file, b"line1\nline2\n").unwrap();
+
+    let sub_dir = temp_dir.path().join("subdir");
+    fs::create_dir(&sub_dir).unwrap();
+    let sub_file = sub_dir.join("sub.txt");
+    fs::write(&sub_file, b"sub1\nsub2\n").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_convert_crlf"))
+        .arg(temp_dir.path())
+        .current_dir(temp_dir.path())
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("root.txt"));
+    assert!(!stdout.contains("sub.txt"));
+
+    assert_eq!(fs::read(&root_file).unwrap(), b"line1\r\nline2\r\n");
+    assert_eq!(fs::read(&sub_file).unwrap(), b"sub1\nsub2\n");
+}
+
+#[test]
+fn test_directory_scan_recursive() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let root_file = temp_dir.path().join("root.txt");
+    fs::write(&root_file, b"line1\nline2\n").unwrap();
+
+    let sub_dir = temp_dir.path().join("subdir");
+    fs::create_dir(&sub_dir).unwrap();
+    let sub_file = sub_dir.join("sub.txt");
+    fs::write(&sub_file, b"sub1\nsub2\n").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_convert_crlf"))
+        .arg(temp_dir.path())
+        .arg("-r")
+        .current_dir(temp_dir.path())
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("root.txt"));
+    assert!(stdout.contains("sub.txt"));
+
+    assert_eq!(fs::read(&root_file).unwrap(), b"line1\r\nline2\r\n");
+    assert_eq!(fs::read(&sub_file).unwrap(), b"sub1\r\nsub2\r\n");
+}
+
+#[test]
+fn test_output_file_option() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let file_path = temp_dir.path().join("sample.txt");
+    fs::write(&file_path, b"test\n").unwrap();
+
+    let log_file = temp_dir.path().join("output.log");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_convert_crlf"))
+        .arg(&file_path)
+        .arg("--output")
+        .arg(&log_file)
+        .current_dir(temp_dir.path())
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let log_content = fs::read_to_string(&log_file).unwrap();
+    assert!(log_content.contains("1行を変換しました。"));
+}
+
+#[test]
+fn test_extension_filtering() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let txt_file = temp_dir.path().join("target.txt");
+    let rs_file = temp_dir.path().join("ignore.rs");
+    fs::write(&txt_file, b"a\nb\n").unwrap();
+    fs::write(&rs_file, b"a\nb\n").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_convert_crlf"))
+        .arg(temp_dir.path())
+        .current_dir(temp_dir.path())
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("target.txt"));
+    assert!(!stdout.contains("ignore.rs"));
+
+    assert_eq!(fs::read(&txt_file).unwrap(), b"a\r\nb\r\n");
+    assert_eq!(fs::read(&rs_file).unwrap(), b"a\nb\n");
+}
+
+#[test]
+fn test_no_args_shows_usage() {
+    let output = Command::new(env!("CARGO_BIN_EXE_convert_crlf"))
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Usage:") || stderr.contains("Usage"));
+}
