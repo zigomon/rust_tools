@@ -1,5 +1,72 @@
+use convert_crlf::{Config, FileOutcome, FileResult, FileScanner, LineConverter, Reporter};
 use std::fs;
+use std::io::Cursor;
 use std::process::Command;
+
+#[test]
+fn test_library_converter_stream() {
+    let input = b"first\nsecond\r\nthird\n";
+    let mut output = Vec::new();
+    let stats = LineConverter::convert(Cursor::new(input), &mut output).unwrap();
+
+    assert_eq!(output, b"first\r\nsecond\r\nthird\r\n");
+    assert_eq!(stats.lines_converted, 2);
+    assert!(stats.changed);
+}
+
+#[test]
+fn test_library_converter_file_in_place() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let file_path = temp_dir.path().join("lib_test.txt");
+    fs::write(&file_path, b"hello\nworld\n").unwrap();
+
+    let stats = LineConverter::convert_file(&file_path).unwrap();
+    assert_eq!(stats.lines_converted, 2);
+    assert!(stats.changed);
+
+    let content = fs::read(&file_path).unwrap();
+    assert_eq!(content, b"hello\r\nworld\r\n");
+
+    // Second run should report no changes
+    let stats2 = LineConverter::convert_file(&file_path).unwrap();
+    assert_eq!(stats2.lines_converted, 0);
+    assert!(!stats2.changed);
+}
+
+#[test]
+fn test_library_file_scanner() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let cs_file = temp_dir.path().join("code.cs");
+    let txt_file = temp_dir.path().join("doc.TXT");
+    let md_file = temp_dir.path().join("notes.md");
+    fs::write(&cs_file, b"test").unwrap();
+    fs::write(&txt_file, b"test").unwrap();
+    fs::write(&md_file, b"test").unwrap();
+
+    let scanner = FileScanner::default();
+    let found = scanner.scan(temp_dir.path(), false).unwrap();
+
+    assert_eq!(found, vec![cs_file.clone(), txt_file.clone()]);
+
+    let custom_scanner = FileScanner::from_config(Config {
+        extensions: vec![".md".to_string()],
+    });
+    let found_custom = custom_scanner.scan(temp_dir.path(), false).unwrap();
+    assert_eq!(found_custom, vec![md_file]);
+}
+
+#[test]
+fn test_library_reporter() {
+    let res = FileResult::new(
+        "sample.cs",
+        FileOutcome::Converted {
+            lines_converted: 5,
+        },
+    );
+    let (msg, is_err) = Reporter::format_message(&res);
+    assert_eq!(msg, "sample.cs : 5行を変換しました。");
+    assert!(!is_err);
+}
 
 #[test]
 fn test_single_file_lf_to_crlf() {
