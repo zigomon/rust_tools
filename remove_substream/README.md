@@ -35,7 +35,25 @@ cargo build --release
 
 ```powershell
 remove_substream.exe <directory>
+remove_substream.exe --install
+remove_substream.exe --uninstall
+remove_substream.exe --help
 ```
+
+### コンテキストメニューの登録・削除
+
+Windows エクスプローラーのフォルダおよびフォルダ背景で `Shift + 右クリック` したときに表示される「代替ストリームの削除」メニューを登録・解除できます（`HKEY_CURRENT_USER\Software\Classes` へ登録するため管理者権限は不要です）。
+
+```powershell
+# 現在の remove_substream.exe のパスでコンテキストメニューを登録
+.\target\release\remove_substream.exe --install
+
+# コンテキストメニューを解除（未登録でも正常終了）
+.\target\release\remove_substream.exe --uninstall
+```
+
+> [!NOTE]
+> リポジトリルートの `add_substream_menu.reg` / `remove_substream_menu.reg` からも同じレジストリ登録・解除を行えます。
 
 ### 実行例
 
