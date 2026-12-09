@@ -35,7 +35,7 @@ pub fn build_stream_path(file_path: &Path, stream_name: &str) -> OsString {
 }
 
 /// Recursively traverses `root`, deletes alternate data streams on regular files,
-/// prints each affected file path once to `out`, and logs errors to `err`.
+/// prints each deleted stream as `<relative_path><stream_name>` to `out`, and logs errors to `err`.
 pub fn remove_ads_recursive(
     root: &Path,
     backend: &dyn StreamBackend,
@@ -43,11 +43,12 @@ pub fn remove_ads_recursive(
     err: &mut dyn Write,
 ) -> ProcessSummary {
     let mut summary = ProcessSummary::default();
-    visit_dir(root, backend, out, err, &mut summary);
+    visit_dir(root, root, backend, out, err, &mut summary);
     summary
 }
 
 fn visit_dir(
+    root: &Path,
     dir: &Path,
     backend: &dyn StreamBackend,
     out: &mut dyn Write,
@@ -89,14 +90,15 @@ fn visit_dir(
         }
 
         if file_type.is_dir() {
-            visit_dir(&path, backend, out, err, summary);
+            visit_dir(root, &path, backend, out, err, summary);
         } else if file_type.is_file() {
-            process_file(&path, backend, out, err, summary);
+            process_file(root, &path, backend, out, err, summary);
         }
     }
 }
 
 fn process_file(
+    root: &Path,
     path: &Path,
     backend: &dyn StreamBackend,
     out: &mut dyn Write,
@@ -112,6 +114,7 @@ fn process_file(
         }
     };
 
+    let display_path = path.strip_prefix(root).unwrap_or(path);
     let mut deleted_any = false;
     for stream in streams {
         if !is_alternate_data_stream(&stream) {
@@ -120,6 +123,16 @@ fn process_file(
         match backend.delete_stream(path, &stream) {
             Ok(()) => {
                 deleted_any = true;
+                if let Err(e) = writeln!(out, "{}{}", display_path.display(), stream) {
+                    let _ = writeln!(
+                        err,
+                        "Failed to write output for {}{}: {}",
+                        path.display(),
+                        stream,
+                        e
+                    );
+                    summary.error_count += 1;
+                }
             }
             Err(e) => {
                 let _ = writeln!(
@@ -135,12 +148,7 @@ fn process_file(
     }
 
     if deleted_any {
-        if let Err(e) = writeln!(out, "{}", path.display()) {
-            let _ = writeln!(err, "Failed to write output for {}: {}", path.display(), e);
-            summary.error_count += 1;
-        } else {
-            summary.deleted_files += 1;
-        }
+        summary.deleted_files += 1;
     }
 }
 
@@ -330,7 +338,7 @@ mod tests {
     }
 
     #[test]
-    fn test_multiple_ads_on_single_file_outputs_once() {
+    fn test_multiple_ads_on_single_file_outputs_each_stream() {
         let tmp = TempDir::new("multi_ads");
         let file = tmp.path.join("a.txt");
         fs::write(&file, b"hello").unwrap();
@@ -353,7 +361,10 @@ mod tests {
         assert!(err.is_empty());
         let out_str = String::from_utf8(out).unwrap();
         let lines: Vec<&str> = out_str.lines().collect();
-        assert_eq!(lines, vec![file.to_string_lossy().as_ref()]);
+        assert_eq!(
+            lines,
+            vec!["a.txt:Zone.Identifier:$DATA", "a.txt:custom:$DATA"]
+        );
 
         let deleted = backend.deleted.lock().unwrap();
         assert_eq!(deleted.len(), 2);
@@ -409,9 +420,13 @@ mod tests {
         let out_str = String::from_utf8(out).unwrap();
         let mut lines: Vec<&str> = out_str.lines().collect();
         lines.sort();
+        let expected_deep = format!(
+            "{}:Zone.Identifier:$DATA",
+            Path::new("sub").join("nested").join("deep.txt").display()
+        );
         let mut expected = vec![
-            file1.to_string_lossy().into_owned(),
-            file2.to_string_lossy().into_owned(),
+            "root.txt:Zone.Identifier:$DATA".to_string(),
+            expected_deep,
         ];
         expected.sort();
         assert_eq!(lines, expected);
@@ -487,8 +502,12 @@ mod tests {
 
         assert_eq!(summary, ProcessSummary { deleted_files: 1, error_count: 2 });
         let out_str = String::from_utf8(out).unwrap();
-        assert_eq!(out_str.lines().collect::<Vec<_>>(), vec![good.to_string_lossy().as_ref()]);
+        assert_eq!(
+            out_str.lines().collect::<Vec<_>>(),
+            vec!["good.txt:Zone.Identifier:$DATA"]
+        );
         let err_str = String::from_utf8(err).unwrap();
+        assert!(err_str.contains(&tmp.path.to_string_lossy().to_string()));
         assert!(err_str.contains("bad_list.txt"));
         assert!(err_str.contains("bad_del.txt"));
     }
